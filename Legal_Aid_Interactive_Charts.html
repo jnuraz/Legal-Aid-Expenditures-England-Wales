@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Legal Aid Expenditure Time Series</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background: #f5f6fa; color: #333; }
+  .header { background: #1a237e; color: white; padding: 24px 32px; }
+  .header h1 { font-size: 22px; font-weight: 600; }
+  .header p { font-size: 13px; opacity: 0.8; margin-top: 4px; }
+  .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 0; background: #e8eaf6; border-radius: 8px 8px 0 0; padding: 4px 4px 0; flex-wrap: wrap; }
+  .tab { padding: 10px 20px; cursor: pointer; border-radius: 6px 6px 0 0; font-size: 13px; font-weight: 500;
+         background: transparent; border: none; color: #555; transition: all 0.2s; }
+  .tab:hover { background: rgba(255,255,255,0.5); }
+  .tab.active { background: white; color: #1a237e; font-weight: 600; }
+  .chart-panel { background: white; border-radius: 0 0 8px 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+                 padding: 16px; margin-bottom: 24px; }
+  #chart { width: 100%; height: 580px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; padding: 8px 0; border-bottom: 1px solid #eee; }
+  .control-group { display: flex; align-items: center; gap: 6px; }
+  .control-group label { font-size: 12px; font-weight: 600; color: #666; text-transform: uppercase; letter-spacing: 0.5px; }
+  select { padding: 6px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; }
+  .legend-note { font-size: 11px; color: #888; margin-top: 8px; }
+  .source-note { font-size: 11px; color: #999; margin-top: 16px; line-height: 1.6; }
+  .source-note strong { color: #666; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Legal Aid Spending in England & Wales, 1949&ndash;2025</h1>
+  <p>Combining Fund annual accounts (1949&ndash;1988) with Ministry of Justice statistics (1988 onwards)</p>
+</div>
+
+<div class="container">
+  <div class="tabs">
+    <button class="tab active" onclick="switchView('components')">By Category</button>
+    <button class="tab" onclick="switchView('total')">Total Spending</button>
+    <button class="tab" onclick="switchView('civil')">Civil Detail</button>
+    <button class="tab" onclick="switchView('splice')">Data Sources</button>
+    <button class="tab" onclick="switchView('tme')">Share of Gov. Spending</button>
+    <button class="tab" onclick="switchView('percapita')">Per Person</button>
+    <button class="tab" onclick="switchView('decomp')">What Drove Spending?</button>
+    <button class="tab" onclick="switchView('justice')">Share of Justice Budget</button>
+  </div>
+  <div class="chart-panel">
+    <div class="controls">
+      <div class="control-group">
+        <label>Scale:</label>
+        <select id="scaleSelect" onchange="redraw()">
+          <option value="linear">Linear</option>
+          <option value="log">Logarithmic</option>
+        </select>
+      </div>
+      <div class="control-group">
+        <label>Values:</label>
+        <select id="valueType" onchange="redraw()">
+          <option value="nominal">Nominal</option>
+          <option value="real">Real (CPI 2015=100)</option>
+        </select>
+      </div>
+      <div class="control-group">
+        <label>Start year:</label>
+        <select id="startYear" onchange="redraw()">
+          <option value="1949">1949</option>
+          <option value="1955">1955</option>
+          <option value="1960">1960</option>
+          <option value="1968" selected>1968</option>
+          <option value="1980">1980</option>
+          <option value="1988">1988</option>
+          <option value="2000">2000</option>
+        </select>
+      </div>
+      <div class="control-group" id="seriesControl" style="display:none;">
+        <label>Series:</label>
+        <select id="seriesSelect" onchange="redraw()">
+          <option value="all">All Components</option>
+          <option value="total">Total</option>
+          <option value="civil">Civil Representation</option>
+          <option value="legalhelp">Legal Help</option>
+          <option value="crimelower">Crime Lower</option>
+          <option value="crimehigher">Crime Higher</option>
+        </select>
+      </div>
+      <div class="control-group" id="smoothControl" style="display:none;">
+        <label>Smoothing:</label>
+        <select id="smoothSelect" onchange="redraw()">
+          <option value="annual">Annual</option>
+          <option value="rolling" selected>3-Year Rolling Avg</option>
+        </select>
+      </div>
+    </div>
+    <div id="chart"></div>
+    <div class="legend-note">Tip: click a legend label to hide or show that series. Double-click to show only that one.</div>
+    <div class="source-note">
+      <strong>Where the data comes from:</strong>
+      Spending figures for 1949&ndash;1988 were extracted from the Legal Aid Fund&rsquo;s annual accounts (published as House of Commons papers).
+      From 1988 onward, data comes from official Ministry of Justice (MoJ) publications: the MoJ Consultation Paper (2010) covering 1988&ndash;2008,
+      the House of Commons Library debate pack (Pyper et al., 2020) for 1968&ndash;2020, and the quarterly Legal Aid Statistics releases for 2001&ndash;2025.
+      Spending breakdowns by category (civil, criminal lower, criminal higher, legal help) come from MoJ Tables 2&ndash;5.
+      Prices are adjusted using the OECD Consumer Price Index for the UK (base year 2015 = 100).
+      Population for per capita calculations uses ONS mid-year estimates: precise UKPOP figures from 1971, and ONS historical estimates
+      (rounded to nearest 100,000) for 1949&ndash;1970, cross-checked against Mitchell (1988) <em>British Historical Statistics</em>.
+
+      <br><br><strong>Important things to know:</strong>
+      The early Fund accounts do not include spending on criminal cases heard in the Crown Court and above &mdash; these were administered separately.
+      The MoJ totals from 1968 onward do include all criminal spending, so the two series are not directly comparable.
+      For inflation adjustment before 1964, we use monthly OECD price data from the FRED database, averaged across each fiscal year (April&ndash;March).
+
+      <br><br><strong>How the decomposition chart works:</strong>
+      The decomposition chart breaks down the year-on-year change in legal aid spending into three parts:
+      how much was due to <em>inflation</em> (general price rises in the economy),
+      how much was due to <em>the number of cases</em> (more or fewer people receiving legal aid), and
+      how much was due to <em>the real cost per case</em> (changes in how much each case costs after removing inflation).
+      This follows the method set out by Rickman, Fenn &amp; Gray (1999).
+
+      <br><br>The way &ldquo;number of cases&rdquo; is measured has changed over the decades.
+      From 1957 to 1972, it is based on court disposals recorded in Law Society annual reports.
+      From 1974 to 1999, it is the number of bills paid (i.e. completed cases billed to the Fund).
+      From 2002 onward, it is the &ldquo;volume of work&rdquo; (acts of assistance) reported by the MoJ.
+      The red dotted lines on the chart mark the years where these measurement changes happen &mdash;
+      those years are excluded from the chart because the jump in numbers reflects a change in definition, not a real change in caseload.
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// MASTER YEAR LIST (chronological)
+// ============================================================
+const ALL_YEARS = [];
+for (let y = 1949; y <= 2024; y++) {
+  const end = (y + 1) % 100;
+  ALL_YEARS.push(y + '-' + (end < 10 ? '0' + end : end));
+}
+
+// ============================================================
+// CPI 2015=100 (calendar year, assigned to financial year starting in that calendar year)
+// e.g. CPI for 1968 -> financial year 1968-69
+// ============================================================
+const CPI = {
+  1949:3.0,1950:3.1,1951:3.4,1952:3.7,1953:3.8,1954:3.9,1955:4.0,1956:4.2,1957:4.3,1958:4.4,
+  1959:4.4,1960:4.5,1961:4.6,1962:4.8,1963:4.9,1964:5.1,1965:5.3,1966:5.5,1967:5.6,
+  1968:5.9,1969:6.2,1970:6.6,1971:7.2,1972:7.7,1973:8.5,1974:9.8,1975:12.2,
+  1976:14.2,1977:16.5,1978:17.8,1979:20.2,1980:23.9,1981:26.7,1982:29.0,
+  1983:30.3,1984:31.8,1985:33.8,1986:34.9,1987:36.4,1988:38.2,1989:40.4,
+  1990:43.7,1991:47.0,1992:49.1,1993:50.3,1994:51.4,1995:52.8,1996:54.3,
+  1997:55.5,1998:56.5,1999:57.5,2000:58.2,2001:59.1,2002:60.0,2003:60.8,
+  2004:61.7,2005:62.9,2006:64.5,2007:66.0,2008:68.4,2009:69.7,2010:71.4,
+  2011:74.2,2012:76.1,2013:77.8,2014:78.9,2015:79.3,2016:80.0,2017:82.1,
+  2018:84.0,2019:85.4,2020:86.3,2021:88.5,2022:96.8,2023:104.1,2024:106.8
+};
+
+// Average of start and end year CPI for financial year deflation
+function getCPI(fy) {
+  const y0 = parseInt(fy.slice(0,4));
+  const y1 = y0 + 1;
+  const c0 = CPI[y0], c1 = CPI[y1];
+  if (c0 && c1) return (c0 + c1) / 2;
+  if (c0) return c0;
+  if (c1) return c1;
+  return null;
+}
+
+function deflate(val, fy) {
+  if (val === null || val === undefined) return null;
+  const cpi = getCPI(fy);
+  if (!cpi) return null;
+  return Math.round(val / cpi * 79.3 * 10) / 10; // rebase to 2015=100 (CPI 2015 ~ 79.3 in this scale... actually CPI[2015]=79.3)
+}
+
+// Actually CPI here is already CPI 2015=100 (the OECD index). So deflation = nominal * 100 / CPI
+function toReal(val, fy) {
+  if (val === null || val === undefined) return null;
+  const cpi = getCPI(fy);
+  if (!cpi) return null;
+  return Math.round(val * 100 / cpi * 10) / 10;
+}
+
+// ============================================================
+// DATA
+// ============================================================
+
+// Fund accounts data (1949-50 to 1988-89)
+const fundRaw = {
+  '1949-50':{net:0.015,civ:null,gf:null,cl:null},'1950-51':{net:0.158,civ:null,gf:null,cl:null},
+  '1951-52':{net:0.211,civ:null,gf:null,cl:null},'1952-53':{net:0.918,civ:0.583,gf:null,cl:null},
+  '1953-54':{net:1.049,civ:0.658,gf:null,cl:null},'1954-55':{net:1.342,civ:0.932,gf:null,cl:null},
+  '1955-56':{net:1.398,civ:0.91,gf:null,cl:null},'1956-57':{net:1.369,civ:0.814,gf:null,cl:null},
+  '1957-58':{net:1.352,civ:0.798,gf:null,cl:null},'1958-59':{net:1.334,civ:0.779,gf:0.001,cl:null},
+  '1959-60':{net:1.338,civ:0.69,gf:0.018,cl:null},'1960-61':{net:1.795,civ:0.883,gf:0.041,cl:0.092},
+  '1961-62':{net:2.562,civ:1.458,gf:0.074,cl:0.15},'1962-63':{net:3.64,civ:2.287,gf:0.093,cl:0.205},
+  '1963-64':{net:4.674,civ:3.067,gf:0.12,cl:0.279},'1964-65':{net:5.322,civ:3.472,gf:0.11,cl:0.372},
+  '1965-66':{net:5.568,civ:3.591,gf:0.114,cl:0.438},'1966-67':{net:5.988,civ:3.682,gf:0.121,cl:0.549},
+  '1967-68':{net:6.851,civ:4.154,gf:0.144,cl:0.791},'1968-69':{net:8.642,civ:5.013,gf:0.155,cl:1.205},
+  '1969-70':{net:10.051,civ:5.749,gf:0.171,cl:1.841},'1970-71':{net:12.061,civ:6.249,gf:0.274,cl:2.712},
+  '1971-72':{net:14.603,civ:7.535,gf:0.477,cl:3.181},'1972-73':{net:17.953,civ:9.853,gf:0.457,cl:4.187},
+  '1973-74':{net:21.248,civ:9.885,gf:1.306,cl:5.985},'1974-75':{net:28.908,civ:12.14,gf:2.673,cl:9.063},
+  '1975-76':{net:40.854,civ:16.259,gf:4.281,cl:13.911},'1976-77':{net:49.354,civ:20.941,gf:5.25,cl:16.3},
+  '1977-78':{net:58.109,civ:24.427,gf:6.144,cl:20.206},'1978-79':{net:65.932,civ:24.794,gf:8.731,cl:24.306},
+  '1979-80':{net:77.126,civ:25.416,gf:11.862,cl:29.451},'1980-81':{net:107.34,civ:34.226,gf:19.809,cl:40.773},
+  '1981-82':{net:134.752,civ:42.659,gf:31.653,cl:46.814},'1982-83':{net:176.163,civ:68.039,gf:38.805,cl:54.882},
+  '1983-84':{net:192.882,civ:70.788,gf:45.446,cl:60.765},'1984-85':{net:222.402,civ:81.054,gf:55.555,cl:67.352},
+  '1985-86':{net:262.928,civ:95.144,gf:62.83,cl:84.155},'1986-87':{net:292.418,civ:100.152,gf:61.381,cl:106.304},
+  '1987-88':{net:346.858,civ:110.685,gf:70.382,cl:140.327},'1988-89':{net:383.543,civ:132.363,gf:67.912,cl:156.107}
+};
+
+// Annex K (1988-89 to 2008-09, £m nominal)
+const annexK = {
+  '1988-89':{ch:118,cl:156,cr:132,lh:68,t:474},'1989-90':{ch:134,cl:187,cr:166,lh:79,t:566},
+  '1990-91':{ch:156,cl:216,cr:220,lh:91,t:683},'1991-92':{ch:186,cl:272,cr:330,lh:118,t:906},
+  '1992-93':{ch:220,cl:269,cr:463,lh:141,t:1093},'1993-94':{ch:236,cl:270,cr:544,lh:160,t:1210},
+  '1994-95':{ch:262,cl:282,cr:602,lh:152,t:1298},'1995-96':{ch:286,cl:307,cr:643,lh:155,t:1391},
+  '1996-97':{ch:313,cl:330,cr:671,lh:162,t:1476},'1997-98':{ch:349,cl:385,cr:634,lh:157,t:1525},
+  '1998-99':{ch:386,cl:393,cr:659,lh:185,t:1623},'1999-00':{ch:370,cl:413,cr:565,lh:203,t:1551},
+  '2000-01':{ch:422,cl:451,cr:560,lh:231,t:1664},'2001-02':{ch:474,cl:508,cr:476,lh:258,t:1716},
+  '2002-03':{ch:569,cl:527,cr:483,lh:330,t:1909},'2003-04':{ch:645,cl:534,cr:514,lh:384,t:2077},
+  '2004-05':{ch:682,cl:510,cr:490,lh:355,t:2037},'2005-06':{ch:696,cl:501,cr:547,lh:284,t:2028},
+  '2006-07':{ch:642,cl:529,cr:548,lh:261,t:1980},'2007-08':{ch:692,cl:487,cr:584,lh:260,t:2023},
+  '2008-09':{ch:700,cl:487,cr:650,lh:263,t:2100}
+};
+
+// MoJ debate pack total (1968-69 to 2019-20)
+const mojTotal = {
+  '1968-69':13,'1969-70':15,'1970-71':19,'1971-72':27,'1972-73':32,'1973-74':35,
+  '1974-75':50,'1975-76':59,'1976-77':66,'1977-78':92,'1978-79':105,'1979-80':110,
+  '1980-81':152,'1981-82':184,'1982-83':230,'1983-84':253,'1984-85':293,'1985-86':319,
+  '1986-87':363,'1987-88':426,'1988-89':479,'1989-90':569,'1990-91':685,'1991-92':906,
+  '1992-93':1090,'1993-94':1212,'1994-95':1302,'1995-96':1389,'1996-97':1478,'1997-98':1526,
+  '1998-99':1623,'1999-00':1553,'2000-01':1703,'2001-02':1633,'2002-03':1961,'2003-04':2084,
+  '2004-05':2048,'2005-06':2042,'2006-07':1967,'2007-08':2027,'2008-09':2075,'2009-10':2061,
+  '2010-11':2201,'2011-12':2081,'2012-13':1941,'2013-14':1791,'2014-15':1574,'2015-16':1462,
+  '2016-17':1509,'2017-18':1570,'2018-19':1610,'2019-20':1683
+};
+
+// MoJ RDEL total (2005-06 to 2023-24)
+const rdelTotal = {
+  '2005-06':2111.6,'2006-07':2020.0,'2007-08':2092.3,'2008-09':2148.0,'2009-10':2149.8,
+  '2010-11':2279.1,'2011-12':2181.6,'2012-13':2038.7,'2013-14':1872.7,'2014-15':1636.6,
+  '2015-16':1510.6,'2016-17':1553.9,'2017-18':1619.2,'2018-19':1657.1,'2019-20':1680.4,
+  '2020-21':1465.8,'2021-22':1751.7,'2022-23':1855.6,'2023-24':2098.5,'2024-25':2205.2
+};
+
+// MoJ CCE sub-series (from latest Jan-Mar 2025 bulletin)
+const mojCrimeLower = {
+  '2001-02':500.8,'2002-03':506.6,'2003-04':515.7,'2004-05':497.2,'2005-06':518.8,
+  '2006-07':517.5,'2007-08':473.1,'2008-09':486.4,'2009-10':475.4,'2010-11':438.6,
+  '2011-12':409.7,'2012-13':387.4,'2013-14':379.5,'2014-15':334.0,'2015-16':286.8,
+  '2016-17':283.9,'2017-18':270.6,'2018-19':260.4,'2019-20':254.8,'2020-21':223.9,
+  '2021-22':248.2,'2022-23':257.1,'2023-24':301.4,'2024-25':322.8
+};
+const mojCrimeHigher = {
+  '2005-06':393.6,'2006-07':404.0,'2007-08':375.4,'2008-09':270.5,'2009-10':387.0,
+  '2010-11':448.7,'2011-12':663.2,'2012-13':639.6,'2013-14':612.2,'2014-15':615.4,
+  '2015-16':631.5,'2016-17':627.5,'2017-18':637.4,'2018-19':652.1,'2019-20':602.5,
+  '2020-21':364.2,'2021-22':554.3,'2022-23':581.6,'2023-24':746.6,'2024-25':763.9
+};
+const mojLegalHelp = {
+  '2009-10':255.7,'2010-11':255.6,'2011-12':217.7,'2012-13':188.7,'2013-14':134.3,
+  '2014-15':106.9,'2015-16':97.8,'2016-17':98.4,'2017-18':94.6,'2018-19':94.3,
+  '2019-20':103.4,'2020-21':84.1,'2021-22':93.2,'2022-23':99.6,'2023-24':114.9,'2024-25':117.0
+};
+const mojCivilRep = {
+  '2008-09':698.2,'2009-10':633.9,'2010-11':653.0,'2011-12':712.7,'2012-13':765.8,
+  '2013-14':796.9,'2014-15':688.8,'2015-16':571.3,'2016-17':561.3,'2017-18':597.8,
+  '2018-19':602.7,'2019-20':657.6,'2020-21':632.1,'2021-22':710.1,'2022-23':840.5,
+  '2023-24':922.8,'2024-25':928.4
+};
+
+// TME (Total Managed Expenditure, £m, ONS series EBFT, calendar year ≈ fiscal year)
+const TME = {
+  '1949-50':4655,'1950-51':4768,'1951-52':5658,'1952-53':6298,'1953-54':6739,
+  '1954-55':6818,'1955-56':6886,'1956-57':7496,'1957-58':7811,'1958-59':8292,
+  '1959-60':8831,'1960-61':9369,'1961-62':10294,'1962-63':10992,'1963-64':11535,
+  '1964-65':12599,'1965-66':14085,'1966-67':15396,'1967-68':17633,'1968-69':19242,
+  '1969-70':20145,'1970-71':22089,'1971-72':24592,'1972-73':27464,'1973-74':31654,
+  '1974-75':40559,'1975-76':53357,'1976-77':62828,'1977-78':67968,'1978-79':77233,
+  '1979-80':90028,'1980-81':110075,'1981-82':124626,'1982-83':137364,'1983-84':150542,
+  '1984-85':160585,'1985-86':170449,'1986-87':177318,'1987-88':186477,'1988-89':195082,
+  '1989-90':212779,'1990-91':234364,'1991-92':254899,'1992-93':279063,'1993-94':292841,
+  '1994-95':305592,'1995-96':321083,'1996-97':325871,'1997-98':339663,'1998-99':353901,
+  '1999-00':363591,'2000-01':383765,'2001-02':409884,'2002-03':442527,'2003-04':485707,
+  '2004-05':522425,'2005-06':557399,'2006-07':584816,'2007-08':617581,'2008-09':695622,
+  '2009-10':752493,'2010-11':777898,'2011-12':782433,'2012-13':801076,'2013-14':792112,
+  '2014-15':800751,'2015-16':804050,'2016-17':820811,'2017-18':845602,'2018-19':863047,
+  '2019-20':888749,'2020-21':1067575,'2021-22':1060088,'2022-23':1131093,'2023-24':1252830,'2024-25':1282920
+};
+
+// UK mid-year population (ONS UKPOP)
+// 1949-1970: ONS historical estimates via A Century of Change (rounded to nearest 100k)
+// Source: ONS, "Population Estimates — United Kingdom", Table 1, mid-year totals.
+// Accessed via ONS website and cross-checked against Mitchell (1988) British Historical Statistics.
+// 1971+: ONS UKPOP mid-year series (precise to nearest 100).
+const UKPOP = {
+  '1949-50':50300000,'1950-51':50600000,'1951-52':50700000,'1952-53':50900000,
+  '1953-54':51100000,'1954-55':51300000,'1955-56':51500000,'1956-57':51700000,
+  '1957-58':51900000,'1958-59':52200000,'1959-60':52400000,'1960-61':52700000,
+  '1961-62':53000000,'1962-63':53400000,'1963-64':53600000,'1964-65':53900000,
+  '1965-66':54200000,'1966-67':54500000,'1967-68':54800000,'1968-69':55100000,
+  '1969-70':55400000,'1970-71':55600000,
+  '1971-72':55928000,'1972-73':56096700,'1973-74':56222900,'1974-75':56235600,
+  '1975-76':56225700,'1976-77':56216100,'1977-78':56189900,'1978-79':56178000,
+  '1979-80':56240100,'1980-81':56329700,'1981-82':56357500,'1982-83':56290700,
+  '1983-84':56315700,'1984-85':56409300,'1985-86':56554000,'1986-87':56683800,
+  '1987-88':56804000,'1988-89':56916400,'1989-90':57076500,'1990-91':57237500,
+  '1991-92':57438700,'1992-93':57584500,'1993-94':57713900,'1994-95':57862100,
+  '1995-96':58024800,'1996-97':58164400,'1997-98':58314200,'1998-99':58474900,
+  '1999-00':58684400,'2000-01':58886100,'2001-02':59113000,'2002-03':59365700,
+  '2003-04':59636700,'2004-05':59950400,'2005-06':60413300,'2006-07':60827100,
+  '2007-08':61319100,'2008-09':61823800,'2009-10':62260500,'2010-11':62759500,
+  '2011-12':63285100,'2012-13':63705000,'2013-14':64105700,'2014-15':64596800,
+  '2015-16':65110000,'2016-17':65648100,'2017-18':66040200,'2018-19':66435600,
+  '2019-20':66796800,'2020-21':66739900,'2021-22':66978000,'2022-23':67636100,
+  '2023-24':68526200,'2024-25':69281400
+};
+
+// MoJ Departmental Expenditure Limit (TDEL, £m cash) from IFS Feb 2025 (18 editions of PESA)
+const mojTDEL = {
+  '2002-03':7121,'2003-04':7750,'2004-05':8629,'2005-06':8538,'2006-07':8622,
+  '2007-08':9490,'2008-09':9818,'2009-10':9660,'2010-11':9404,'2011-12':9082,
+  '2012-13':8624,'2013-14':7935,'2014-15':7588,'2015-16':7160,'2016-17':7332,
+  '2017-18':7549,'2018-19':7942,'2019-20':8324,'2020-21':9643,'2021-22':10088,
+  '2022-23':10685,'2023-24':11893,'2024-25':12800
+};
+
+// Rickman decomposition: year-by-year (price, volume, real cost/case growth %)
+const decompYY = {"1957-58":{"price":3.6767,"volume":-10.1007,"realcc":5.9585},"1958-59":{"price":2.6444,"volume":-15.1735,"realcc":13.3214},"1959-60":{"price":-0.0894,"volume":-2.0878,"realcc":2.5302},"1960-61":{"price":1.6694,"volume":9.3509,"realcc":20.669},"1962-63":{"price":3.7746,"volume":58.2075,"realcc":-13.4626},"1963-64":{"price":1.6151,"volume":7.5679,"realcc":17.4753},"1964-65":{"price":3.8119,"volume":10.8868,"realcc":-1.0857},"1965-66":{"price":4.6318,"volume":2.1301,"realcc":-2.0945},"1966-67":{"price":3.8808,"volume":3.3603,"realcc":0.1599},"1967-68":{"price":2.1733,"volume":8.1539,"realcc":3.5363},"1969-70":{"price":4.736,"volume":9.703,"realcc":0.423},"1970-71":{"price":6.3666,"volume":5.9588,"realcc":12.388},"1971-72":{"price":9.4448,"volume":16.184,"realcc":11.7554},"1972-73":{"price":7.0711,"volume":18.7419,"realcc":-6.7798},"1974-75":{"price":16.044,"volume":29.7805,"realcc":-5.1429},"1975-76":{"price":24.2073,"volume":23.2579,"realcc":-22.9238},"1976-77":{"price":16.5595,"volume":8.7322,"realcc":-11.7356},"1977-78":{"price":15.8402,"volume":3.5109,"realcc":16.2515},"1978-79":{"price":8.2631,"volume":5.8214,"realcc":-0.3798},"1979-80":{"price":13.4213,"volume":7.4238,"realcc":-14.0179},"1980-81":{"price":17.9659,"volume":15.8679,"realcc":1.0953},"1981-82":{"price":11.8766,"volume":19.3284,"realcc":-9.3243},"1982-83":{"price":8.5989,"volume":11.2171,"realcc":3.4935},"1983-84":{"price":4.6093,"volume":9.5244,"realcc":-3.9911},"1984-85":{"price":4.9607,"volume":10.1381,"realcc":0.1804},"1985-86":{"price":6.0714,"volume":11.5664,"realcc":-7.9993},"1986-87":{"price":3.4276,"volume":2.3671,"realcc":7.4779},"1987-88":{"price":4.1489,"volume":10.7299,"realcc":1.7615},"1988-89":{"price":4.2094,"volume":6.9904,"realcc":0.8497},"1989-90":{"price":5.8091,"volume":3.3512,"realcc":8.627},"1990-91":{"price":8.0392,"volume":3.9609,"realcc":7.1832},"1991-92":{"price":7.441,"volume":19.2953,"realcc":3.1916},"1992-93":{"price":4.5608,"volume":10.0269,"realcc":4.5756},"1993-94":{"price":2.5848,"volume":9.9556,"realcc":-1.423},"1994-95":{"price":2.2047,"volume":-0.7366,"realcc":5.8884},"1995-96":{"price":2.6194,"volume":-0.9468,"realcc":4.9526},"1996-97":{"price":2.8529,"volume":1.318,"realcc":2.1102},"1997-98":{"price":2.1898,"volume":2.7333,"realcc":-1.653},"1998-99":{"price":1.8571,"volume":-2.0039,"realcc":6.5525},"1999-00":{"price":1.8233,"volume":-5.3204,"realcc":-0.7456},"2002-03":{"price":1.4745,"volume":-16.6669,"realcc":42.0094},"2003-04":{"price":1.321,"volume":-0.483,"realcc":5.3958},"2004-05":{"price":1.4342,"volume":-4.9141,"realcc":1.8901},"2005-06":{"price":2.0566,"volume":8.9279,"realcc":-10.3096},"2006-07":{"price":2.5189,"volume":7.4585,"realcc":-12.5612},"2007-08":{"price":2.3342,"volume":-8.9034,"realcc":10.5418},"2008-09":{"price":3.4814,"volume":4.4576,"realcc":-5.2973},"2009-10":{"price":1.9722,"volume":9.7318,"realcc":-11.2342},"2010-11":{"price":2.5028,"volume":-6.4628,"realcc":11.3838},"2011-12":{"price":3.8846,"volume":-5.0163,"realcc":-4.1809},"2012-13":{"price":2.5641,"volume":-6.7296,"realcc":-2.4978},"2013-14":{"price":2.2917,"volume":-17.0964,"realcc":8.8069},"2014-15":{"price":1.4257,"volume":-10.9721,"realcc":-2.6726},"2015-16":{"price":0.4016,"volume":-7.6203,"realcc":0.1441},"2016-17":{"price":1.0,"volume":-4.1051,"realcc":6.5675},"2017-18":{"price":2.5743,"volume":-5.2815,"realcc":7.0871},"2018-19":{"price":2.3166,"volume":-4.3515,"realcc":4.7857},"2019-20":{"price":1.6981,"volume":-1.3139,"realcc":4.1572},"2020-21":{"price":1.0204,"volume":-9.6834,"realcc":-4.5417},"2021-22":{"price":2.4793,"volume":4.8456,"realcc":11.224},"2022-23":{"price":9.0502,"volume":0.7184,"realcc":-3.5529},"2023-24":{"price":7.1487,"volume":9.8288,"realcc":-3.9004},"2024-25":{"price":2.9908,"volume":5.502,"realcc":-3.2881}};
+
+// 3-year rolling average decomposition
+const decomp3Y = {"1957-58":{"price":3.1605,"volume":-12.6371,"realcc":9.64},"1958-59":{"price":2.0772,"volume":-9.1207,"realcc":7.27},"1959-60":{"price":1.4081,"volume":-2.6368,"realcc":12.1735},"1960-61":{"price":1.7849,"volume":21.8235,"realcc":3.2455},"1962-63":{"price":2.353,"volume":25.0421,"realcc":8.2272},"1963-64":{"price":3.0672,"volume":25.5541,"realcc":0.9757},"1964-65":{"price":3.3529,"volume":6.8616,"realcc":4.765},"1965-66":{"price":4.1082,"volume":5.4591,"realcc":-1.0068},"1966-67":{"price":3.562,"volume":4.5481,"realcc":0.5339},"1967-68":{"price":3.5967,"volume":7.0724,"realcc":1.3731},"1969-70":{"price":4.4253,"volume":7.9386,"realcc":5.4491},"1970-71":{"price":6.8491,"volume":10.6153,"realcc":8.1888},"1971-72":{"price":7.6275,"volume":13.6282,"realcc":5.7879},"1972-73":{"price":10.8533,"volume":21.5688,"realcc":-0.0558},"1974-75":{"price":15.7741,"volume":23.9268,"realcc":-11.6155},"1975-76":{"price":18.9369,"volume":20.5902,"realcc":-13.2674},"1976-77":{"price":18.869,"volume":11.8337,"realcc":-6.136},"1977-78":{"price":13.5543,"volume":6.0215,"realcc":1.3787},"1978-79":{"price":12.5082,"volume":5.5854,"realcc":0.6179},"1979-80":{"price":13.2168,"volume":9.7044,"realcc":-4.4341},"1980-81":{"price":14.4213,"volume":14.2067,"realcc":-7.4156},"1981-82":{"price":12.8138,"volume":15.4711,"realcc":-1.5785},"1982-83":{"price":8.3616,"volume":13.3566,"realcc":-3.274},"1983-84":{"price":6.0563,"volume":10.2932,"realcc":-0.1057},"1984-85":{"price":5.2138,"volume":10.4096,"realcc":-3.9367},"1985-86":{"price":4.8199,"volume":8.0239,"realcc":-0.1137},"1986-87":{"price":4.5493,"volume":8.2211,"realcc":0.4134},"1987-88":{"price":3.9286,"volume":6.6958,"realcc":3.363},"1988-89":{"price":4.7225,"volume":7.0238,"realcc":3.7461},"1989-90":{"price":6.0192,"volume":4.7675,"realcc":5.5533},"1990-91":{"price":7.0964,"volume":8.8691,"realcc":6.3339},"1991-92":{"price":6.6803,"volume":11.0944,"realcc":4.9835},"1992-93":{"price":4.8622,"volume":13.0926,"realcc":2.1147},"1993-94":{"price":3.1168,"volume":6.4153,"realcc":3.0137},"1994-95":{"price":2.4696,"volume":2.7574,"realcc":3.1393},"1995-96":{"price":2.559,"volume":-0.1218,"realcc":4.3171},"1996-97":{"price":2.554,"volume":1.0348,"realcc":1.8033},"1997-98":{"price":2.2999,"volume":0.6825,"realcc":2.3366},"1998-99":{"price":1.9567,"volume":-1.5303,"realcc":1.3846},"1999-00":{"price":1.7183,"volume":-7.9971,"realcc":15.9388},"2002-03":{"price":1.5396,"volume":-7.4901,"realcc":15.5532},"2003-04":{"price":1.4099,"volume":-7.3547,"realcc":16.4318},"2004-05":{"price":1.6039,"volume":1.1769,"realcc":-1.0079},"2005-06":{"price":2.0032,"volume":3.8241,"realcc":-6.9936},"2006-07":{"price":2.3032,"volume":2.4943,"realcc":-4.1097},"2007-08":{"price":2.7782,"volume":1.0042,"realcc":-2.4389},"2008-09":{"price":2.5959,"volume":1.762,"realcc":-1.9966},"2009-10":{"price":2.6521,"volume":2.5755,"realcc":-1.7159},"2010-11":{"price":2.7865,"volume":-0.5824,"realcc":-1.3438},"2011-12":{"price":2.9838,"volume":-6.0696,"realcc":1.5684},"2012-13":{"price":2.9135,"volume":-9.6141,"realcc":0.7094},"2013-14":{"price":2.0938,"volume":-11.5994,"realcc":1.2122},"2014-15":{"price":1.373,"volume":-11.8963,"realcc":2.0928},"2015-16":{"price":0.9424,"volume":-7.5658,"realcc":1.3463},"2016-17":{"price":1.3253,"volume":-5.669,"realcc":4.5996},"2017-18":{"price":1.9636,"volume":-4.5794,"realcc":6.1468},"2018-19":{"price":2.1963,"volume":-3.649,"realcc":5.3433},"2019-20":{"price":1.6784,"volume":-5.1163,"realcc":1.4671},"2020-21":{"price":1.7326,"volume":-2.0506,"realcc":3.6132},"2021-22":{"price":4.1833,"volume":-1.3731,"realcc":1.0431},"2022-23":{"price":6.2261,"volume":5.1309,"realcc":1.2569},"2023-24":{"price":6.3966,"volume":5.3497,"realcc":-3.5805},"2024-25":{"price":5.0697,"volume":7.6654,"realcc":-3.5942}};
+
+// ============================================================
+// SPLICE LOGIC: build continuous series across all years
+// ============================================================
+
+function buildSeries(field, sources, startYr) {
+  // sources: array of {data, key, priority} — higher priority overrides
+  const x = [], y = [];
+  const isReal = document.getElementById('valueType').value === 'real';
+  for (const fy of ALL_YEARS) {
+    if (parseInt(fy) < startYr) continue;
+    let val = null;
+    for (const src of sources) {
+      const d = src.data[fy];
+      if (d !== undefined && d !== null) {
+        val = typeof d === 'object' ? d[src.key] : d;
+        if (val !== null && val !== undefined) break;
+      }
+    }
+    if (val !== null && val !== undefined) {
+      x.push(fy);
+      y.push(isReal ? toReal(val, fy) : val);
+    }
+  }
+  return {x, y};
+}
+
+// ============================================================
+// VIEWS
+// ============================================================
+
+let currentView = 'components';
+
+function switchView(view, el) {
+  currentView = view;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  if (el) el.classList.add('active');
+  else if (event && event.target) event.target.classList.add('active');
+  redraw();
+}
+
+function getTraces() {
+  const startYr = parseInt(document.getElementById('startYear').value);
+  const isReal = document.getElementById('valueType').value === 'real';
+  const unit = isReal ? '2015 £m' : '£m';
+
+  if (currentView === 'components') {
+    // Civil Rep: Fund -> Annex K -> MoJ CCE
+    const civ = buildSeries('civ', [
+      {data: mojCivilRep, key: null},
+      {data: annexK, key: 'cr'},
+      {data: fundRaw, key: 'civ'}
+    ], startYr);
+    // Legal Help: Fund -> Annex K -> MoJ CCE
+    const lh = buildSeries('gf', [
+      {data: mojLegalHelp, key: null},
+      {data: annexK, key: 'lh'},
+      {data: fundRaw, key: 'gf'}
+    ], startYr);
+    // Crime Lower: Fund -> Annex K -> MoJ CCE
+    const cl = buildSeries('cl', [
+      {data: mojCrimeLower, key: null},
+      {data: annexK, key: 'cl'},
+      {data: fundRaw, key: 'cl'}
+    ], startYr);
+    // Crime Higher: Annex K -> MoJ CCE
+    const ch = buildSeries('ch', [
+      {data: mojCrimeHigher, key: null},
+      {data: annexK, key: 'ch'}
+    ], startYr);
+    // Total: Fund -> MoJ debate pack -> RDEL
+    const tot = buildSeries('net', [
+      {data: rdelTotal, key: null},
+      {data: mojTotal, key: null},
+      {data: fundRaw, key: 'net'}
+    ], startYr);
+
+    return [
+      {x:civ.x, y:civ.y, name:'Civil Representation', mode:'lines', line:{width:2.5, color:'#1565c0'}},
+      {x:lh.x, y:lh.y, name:'Legal Help / Green Form', mode:'lines', line:{width:2.5, color:'#2e7d32'}},
+      {x:cl.x, y:cl.y, name:'Criminal Lower', mode:'lines', line:{width:2.5, color:'#e65100'}},
+      {x:ch.x, y:ch.y, name:'Criminal Higher', mode:'lines', line:{width:2, color:'#ad1457', dash:'dot'}},
+      {x:tot.x, y:tot.y, name:'Total', mode:'lines', line:{width:3, color:'#333', dash:'dash'}}
+    ];
+  }
+
+  if (currentView === 'total') {
+    const fundNet = buildSeries('net', [{data:fundRaw,key:'net'}], startYr);
+    const moj = buildSeries(null, [{data:mojTotal,key:null}], startYr);
+    const rdel = buildSeries(null, [{data:rdelTotal,key:null}], startYr);
+    return [
+      {x:fundNet.x, y:fundNet.y, name:'Fund Net Out-Turn (excl Crim Higher)', mode:'lines', line:{width:2.5, color:'#1565c0'}},
+      {x:moj.x, y:moj.y, name:'MoJ Total (debate pack)', mode:'lines', line:{width:2, color:'#666', dash:'dot'}},
+      {x:rdel.x, y:rdel.y, name:'RDEL Total', mode:'lines', line:{width:2.5, color:'#333'}}
+    ];
+  }
+
+  if (currentView === 'civil') {
+    const fundCiv = buildSeries('civ', [{data:fundRaw,key:'civ'}], startYr);
+    const fundGf = buildSeries('gf', [{data:fundRaw,key:'gf'}], startYr);
+    const mojRep = buildSeries(null, [{data:mojCivilRep,key:null}], startYr);
+    const mojHelp = buildSeries(null, [{data:mojLegalHelp,key:null}], startYr);
+    const akRep = buildSeries('cr', [{data:annexK,key:'cr'}], startYr);
+    const akHelp = buildSeries('lh', [{data:annexK,key:'lh'}], startYr);
+    return [
+      {x:fundCiv.x, y:fundCiv.y, name:'Civil Net (Fund)', mode:'lines', line:{width:2.5, color:'#1565c0'}},
+      {x:akRep.x, y:akRep.y, name:'Civil Rep (Annex K)', mode:'lines', line:{width:2, color:'#42a5f5', dash:'dash'}},
+      {x:mojRep.x, y:mojRep.y, name:'Civil Rep (MoJ CCE)', mode:'lines', line:{width:2.5, color:'#0d47a1', dash:'dot'}},
+      {x:fundGf.x, y:fundGf.y, name:'Green Form Net (Fund)', mode:'lines', line:{width:2.5, color:'#2e7d32'}},
+      {x:akHelp.x, y:akHelp.y, name:'Legal Help (Annex K)', mode:'lines', line:{width:2, color:'#66bb6a', dash:'dash'}},
+      {x:mojHelp.x, y:mojHelp.y, name:'Legal Help (MoJ CCE)', mode:'lines', line:{width:2.5, color:'#1b5e20', dash:'dot'}}
+    ];
+  }
+
+  if (currentView === 'tme') {
+    const sel = document.getElementById('seriesSelect').value;
+    const seriesDefs = {
+      total: {name:'Total', sources:[{data:rdelTotal,key:null},{data:mojTotal,key:null},{data:fundRaw,key:'net'}], color:'#333'},
+      civil: {name:'Civil Rep', sources:[{data:mojCivilRep,key:null},{data:annexK,key:'cr'},{data:fundRaw,key:'civ'}], color:'#1565c0'},
+      legalhelp: {name:'Legal Help', sources:[{data:mojLegalHelp,key:null},{data:annexK,key:'lh'},{data:fundRaw,key:'gf'}], color:'#2e7d32'},
+      crimelower: {name:'Crime Lower', sources:[{data:mojCrimeLower,key:null},{data:annexK,key:'cl'},{data:fundRaw,key:'cl'}], color:'#e65100'},
+      crimehigher: {name:'Crime Higher', sources:[{data:mojCrimeHigher,key:null},{data:annexK,key:'ch'}], color:'#ad1457'}
+    };
+    const keys = sel === 'all' ? Object.keys(seriesDefs) : [sel];
+    const traces = [];
+    for (const k of keys) {
+      const def = seriesDefs[k];
+      const s = buildSeries(null, def.sources, startYr);
+      const x = [], y = [];
+      for (let i = 0; i < s.x.length; i++) {
+        const fy = s.x[i];
+        const tme = TME[fy];
+        if (tme && s.y[i]) { x.push(fy); y.push(s.y[i] / tme * 100); }
+      }
+      traces.push({x, y, name:def.name+' / TME', mode:'lines', line:{width:k==='total'?3:2, color:def.color, dash:k==='total'?'dash':undefined},
+        hovertemplate:'%{x}: %{y:.4f}%<extra>'+def.name+'</extra>'});
+    }
+    return traces;
+  }
+
+  if (currentView === 'percapita') {
+    const sel = document.getElementById('seriesSelect').value;
+    const seriesDefs = {
+      total: {name:'Total', sources:[{data:rdelTotal,key:null},{data:mojTotal,key:null},{data:fundRaw,key:'net'}], color:'#333'},
+      civil: {name:'Civil Rep', sources:[{data:mojCivilRep,key:null},{data:annexK,key:'cr'},{data:fundRaw,key:'civ'}], color:'#1565c0'},
+      legalhelp: {name:'Legal Help', sources:[{data:mojLegalHelp,key:null},{data:annexK,key:'lh'},{data:fundRaw,key:'gf'}], color:'#2e7d32'},
+      crimelower: {name:'Crime Lower', sources:[{data:mojCrimeLower,key:null},{data:annexK,key:'cl'},{data:fundRaw,key:'cl'}], color:'#e65100'},
+      crimehigher: {name:'Crime Higher', sources:[{data:mojCrimeHigher,key:null},{data:annexK,key:'ch'}], color:'#ad1457'}
+    };
+    const keys = sel === 'all' ? Object.keys(seriesDefs) : [sel];
+    const traces = [];
+    for (const k of keys) {
+      const def = seriesDefs[k];
+      const s = buildSeries(null, def.sources, startYr);
+      const xN = [], yN = [], xR = [], yR = [];
+      for (let i = 0; i < s.x.length; i++) {
+        const fy = s.x[i];
+        const pop = UKPOP[fy];
+        if (pop && s.y[i]) {
+          const perCap = s.y[i] * 1000000 / pop;
+          xN.push(fy); yN.push(perCap);
+          const cpi = getCPI(fy);
+          if (cpi) { xR.push(fy); yR.push(perCap * 100 / cpi); }
+        }
+      }
+      if (sel === 'all') {
+        traces.push({x:xN, y:yN, name:def.name, mode:'lines', line:{width:k==='total'?3:2, color:def.color, dash:k==='total'?'dash':undefined},
+          hovertemplate:'%{x}: £%{y:.2f}<extra>'+def.name+'</extra>'});
+      } else {
+        traces.push({x:xN, y:yN, name:def.name+' (nominal)', mode:'lines', line:{width:2.5, color:def.color},
+          hovertemplate:'%{x}: £%{y:.2f}<extra></extra>'});
+        traces.push({x:xR, y:yR, name:def.name+' (real 2015 £)', mode:'lines', line:{width:2.5, color:def.color, dash:'dash'},
+          hovertemplate:'%{x}: £%{y:.2f}<extra></extra>'});
+      }
+    }
+    return traces;
+  }
+
+  if (currentView === 'decomp') {
+    const smooth = document.getElementById('smoothSelect').value;
+    const src = smooth === 'rolling' ? decomp3Y : decompYY;
+    const x = [], yP = [], yV = [], yR = [];
+    for (const fy of ALL_YEARS) {
+      if (parseInt(fy) < startYr) continue;
+      const d = src[fy];
+      if (d) { x.push(fy); yP.push(d.price); yV.push(d.volume); yR.push(d.realcc); }
+    }
+    const label = smooth === 'rolling' ? ' (3-year rolling avg)' : '';
+    return [
+      {x, y:yP, name:'Inflation (CPI)', type:'bar', marker:{color:'#9e9e9e'},
+       hovertemplate:'%{x}: %{y:.2f} pp<extra>Inflation</extra>'},
+      {x, y:yV, name:'Number of cases', type:'bar', marker:{color:'#1565c0'},
+       hovertemplate:'%{x}: %{y:.2f} pp<extra>Number of cases</extra>'},
+      {x, y:yR, name:'Cost per case (real)', type:'bar', marker:{color:'#e65100'},
+       hovertemplate:'%{x}: %{y:.2f} pp<extra>Cost per case</extra>'}
+    ];
+  }
+
+  if (currentView === 'justice') {
+    const sel = document.getElementById('seriesSelect').value;
+    const seriesDefs = {
+      total: {name:'Total', sources:[{data:rdelTotal,key:null},{data:mojTotal,key:null},{data:fundRaw,key:'net'}], color:'#333'},
+      civil: {name:'Civil Rep', sources:[{data:mojCivilRep,key:null},{data:annexK,key:'cr'},{data:fundRaw,key:'civ'}], color:'#1565c0'},
+      legalhelp: {name:'Legal Help', sources:[{data:mojLegalHelp,key:null},{data:annexK,key:'lh'},{data:fundRaw,key:'gf'}], color:'#2e7d32'},
+      crimelower: {name:'Crime Lower', sources:[{data:mojCrimeLower,key:null},{data:annexK,key:'cl'},{data:fundRaw,key:'cl'}], color:'#e65100'},
+      crimehigher: {name:'Crime Higher', sources:[{data:mojCrimeHigher,key:null},{data:annexK,key:'ch'}], color:'#ad1457'}
+    };
+    const keys = sel === 'all' ? Object.keys(seriesDefs) : [sel];
+    const traces = [];
+    for (const k of keys) {
+      const def = seriesDefs[k];
+      const s = buildSeries(null, def.sources, startYr);
+      const x = [], y = [];
+      for (let i = 0; i < s.x.length; i++) {
+        const fy = s.x[i];
+        const tdel = mojTDEL[fy];
+        if (tdel && s.y[i]) { x.push(fy); y.push(s.y[i] / tdel * 100); }
+      }
+      traces.push({x, y, name:def.name+' / MoJ TDEL', mode:'lines', line:{width:k==='total'?3:2, color:def.color, dash:k==='total'?'dash':undefined},
+        hovertemplate:'%{x}: %{y:.2f}%<extra>'+def.name+'</extra>'});
+    }
+    return traces;
+  }
+
+  if (currentView === 'splice') {
+    const civF = buildSeries('civ', [{data:fundRaw,key:'civ'}], startYr);
+    const civA = buildSeries('cr', [{data:annexK,key:'cr'}], startYr);
+    const civM = buildSeries(null, [{data:mojCivilRep,key:null}], startYr);
+    const clF = buildSeries('cl', [{data:fundRaw,key:'cl'}], startYr);
+    const clA = buildSeries('cl', [{data:annexK,key:'cl'}], startYr);
+    const clM = buildSeries(null, [{data:mojCrimeLower,key:null}], startYr);
+    const gfF = buildSeries('gf', [{data:fundRaw,key:'gf'}], startYr);
+    const gfA = buildSeries('lh', [{data:annexK,key:'lh'}], startYr);
+    const gfM = buildSeries(null, [{data:mojLegalHelp,key:null}], startYr);
+    return [
+      {x:civF.x, y:civF.y, name:'Civil (Fund)', mode:'lines', line:{width:2.5, color:'#1565c0'}},
+      {x:civA.x, y:civA.y, name:'Civil (Annex K)', mode:'lines', line:{width:2, color:'#42a5f5', dash:'dash'}},
+      {x:civM.x, y:civM.y, name:'Civil (MoJ CCE)', mode:'lines', line:{width:2, color:'#0d47a1', dash:'dot'}},
+      {x:clF.x, y:clF.y, name:'Crim Lower (Fund)', mode:'lines', line:{width:2.5, color:'#e65100'}},
+      {x:clA.x, y:clA.y, name:'Crim Lower (Annex K)', mode:'lines', line:{width:2, color:'#ff9800', dash:'dash'}},
+      {x:clM.x, y:clM.y, name:'Crim Lower (MoJ CCE)', mode:'lines', line:{width:2, color:'#bf360c', dash:'dot'}},
+      {x:gfF.x, y:gfF.y, name:'Legal Help (Fund)', mode:'lines', line:{width:2.5, color:'#2e7d32'}},
+      {x:gfA.x, y:gfA.y, name:'Legal Help (Annex K)', mode:'lines', line:{width:2, color:'#66bb6a', dash:'dash'}},
+      {x:gfM.x, y:gfM.y, name:'Legal Help (MoJ CCE)', mode:'lines', line:{width:2, color:'#1b5e20', dash:'dot'}}
+    ];
+  }
+}
+
+const viewTitles = {
+  components: 'Legal Aid Spending by Category',
+  total: 'Total Legal Aid Spending',
+  civil: 'Civil Legal Aid — Detailed Breakdown',
+  splice: 'Comparing Data Sources: Fund Accounts, Annex K, and MoJ Statistics',
+  tme: 'Legal Aid as a Share of Total Government Spending',
+  percapita: 'Legal Aid Spending Per Person',
+  decomp: 'What Drove Changes in Legal Aid Spending?',
+  justice: 'Legal Aid as a Share of the Justice Budget'
+};
+
+function redraw() {
+  const scale = document.getElementById('scaleSelect').value;
+  const isReal = document.getElementById('valueType').value === 'real';
+  const isTme = currentView === 'tme';
+  const isPerCap = currentView === 'percapita';
+  const isDecomp = currentView === 'decomp';
+  const isJustice = currentView === 'justice';
+  document.getElementById('seriesControl').style.display = (isTme || isPerCap || isJustice) ? '' : 'none';
+  document.getElementById('smoothControl').style.display = isDecomp ? '' : 'none';
+  const traces = getTraces();
+  const suffix = (isTme || isPerCap || isDecomp || isJustice) ? '' : (isReal ? ' (real, 2015 prices)' : ' (nominal)');
+  const yTitle = isTme ? 'Share of government spending (%)' : isJustice ? 'Share of justice budget (%)' : isPerCap ? '£ per person' : isDecomp ? 'Annual change (percentage points)' : (isReal ? '£ million (2015 prices)' : '£ million');
+
+  const layout = {
+    title: {text: viewTitles[currentView] + suffix, font: {size: 15}},
+    xaxis: {type:'category', tickangle:-45, dtick:5, tickfont:{size:10}, categoryorder:'array', categoryarray:ALL_YEARS},
+    yaxis: {title:yTitle, type:scale, tickfont:{size:11}},
+    hovermode: 'x unified',
+    legend: {orientation:'h', y:-0.28, font:{size:10}},
+    margin: {t:50, b:110, l:70, r:20},
+    shapes: [{
+      type:'line', x0:'1988-89', x1:'1988-89', y0:0, y1:1,
+      yref:'paper', line:{color:'#bbb', width:1, dash:'dot'}
+    }],
+    annotations: [{
+      x:'1988-89', y:1.02, yref:'paper', text:'Splice', showarrow:false,
+      font:{size:9, color:'#aaa'}, yanchor:'bottom'
+    }]
+  };
+
+  if (scale === 'linear' && !isDecomp) layout.yaxis.rangemode = 'tozero';
+  if (isDecomp) {
+    layout.barmode = 'relative';
+    // Add break year annotations
+    const breakAnnotations = [
+      {x:'1961-62', text:'Criminal cases added', y:0.95},
+      {x:'1968-69', text:'Spending measure changed', y:0.87},
+      {x:'1973-74', text:'Caseload measure changed', y:0.95},
+      {x:'2000-01', text:'Caseload measure changed', y:0.87},
+    ];
+    layout.shapes = breakAnnotations.map(b => ({
+      type:'line', x0:b.x, x1:b.x, y0:0, y1:1,
+      yref:'paper', line:{color:'#d32f2f', width:1.5, dash:'dot'}
+    }));
+    layout.annotations = breakAnnotations.map(b => ({
+      x:b.x, y:b.y, yref:'paper', text:b.text, showarrow:false,
+      font:{size:8, color:'#d32f2f'}, yanchor:'bottom'
+    }));
+    layout.margin.t = 60;
+  }
+
+  Plotly.react('chart', traces, layout, {responsive: true});
+}
+
+redraw();
+</script>
+
+</body>
+</html>
